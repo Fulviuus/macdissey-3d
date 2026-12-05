@@ -60,7 +60,7 @@ private final class ThreeDCaptureSink: NSObject, SCStreamOutput, SCStreamDelegat
   func stream(_ stream: SCStream, didStopWithError error: Error) { failure?(error) }
 }
 
-enum PresentationMode { case video, desktop, conversion, direct }
+enum PresentationMode { case video, conversion, direct }
 
 @MainActor final class ThreeDSession {
   private var stream: SCStream?, sink: ThreeDCaptureSink?, window: NSWindow?,
@@ -68,7 +68,6 @@ enum PresentationMode { case video, desktop, conversion, direct }
   private var camera: StereoCamera?, lens: LensOutput?
   private var savedMode: SavedDisplayMode?, displayID: CGDirectDisplayID = 0
   private var watchdog: OutputWatchdogClient?
-  private var desktopCapture: DesktopCapture?
   private var converter: VideoConverter?
   private var conversionDelivery: ConversionFrameDelivery<CVPixelBuffer>?
   private let captureQueue = DispatchQueue(label: "Odyssey.3D-capture", qos: .userInteractive)
@@ -249,47 +248,36 @@ enum PresentationMode { case video, desktop, conversion, direct }
         else {
           throw AppError.unavailable("Cannot capture the Odyssey while excluding the 3D overlay.")
         }
-        if mode == .desktop {
-          let desktop = DesktopCapture(
-            displayID: id, renderer: renderer,
-            colorSpace: outputColorSpace
-          ) { [weak self] error in
-            self?.failure?(error)
-          }
-          desktopCapture = desktop
-          try await desktop.start()
-        } else {
-          let sink = ThreeDCaptureSink()
-          sink.renderer = renderer
-          sink.colors = DisplayColorPipeline(outputColorSpace: outputColorSpace)
-          sink.converter = converter
-          if usesStereoDecoder {
-            let settings = stereoSettings
-            sink.stereoInput = try await Task.detached {
-              try StereoInputConverter(
-                settings: settings, shaders: resources.appendingPathComponent("StereoShaders"))
-            }.value
-          }
-          sink.failure = { [weak self] error in Task { @MainActor in self?.failure?(error) } }
-          self.sink = sink
-          let config = SCStreamConfiguration()
-          config.width = mode == .conversion ? 1920 : 3840
-          config.height = mode == .conversion ? 1080 : 2160
-          config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
-          config.queueDepth = 3
-          // The default capture colour space is the display's own profile.
-          // Avoid sRGB conversion, which also discards wide-gamut colours.
-          config.pixelFormat = kCVPixelFormatType_32BGRA
-          config.showsCursor = false
-          config.capturesAudio = false
-          let stream = SCStream(
-            filter: SCContentFilter(
-              display: display, excludingApplications: [application], exceptingWindows: []),
-            configuration: config, delegate: sink)
-          try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: captureQueue)
-          self.stream = stream
-          try await stream.startCapture()
+        let sink = ThreeDCaptureSink()
+        sink.renderer = renderer
+        sink.colors = DisplayColorPipeline(outputColorSpace: outputColorSpace)
+        sink.converter = converter
+        if usesStereoDecoder {
+          let settings = stereoSettings
+          sink.stereoInput = try await Task.detached {
+            try StereoInputConverter(
+              settings: settings, shaders: resources.appendingPathComponent("StereoShaders"))
+          }.value
         }
+        sink.failure = { [weak self] error in Task { @MainActor in self?.failure?(error) } }
+        self.sink = sink
+        let config = SCStreamConfiguration()
+        config.width = mode == .conversion ? 1920 : 3840
+        config.height = mode == .conversion ? 1080 : 2160
+        config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        config.queueDepth = 3
+        // The default capture colour space is the display's own profile.
+        // Avoid sRGB conversion, which also discards wide-gamut colours.
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.showsCursor = false
+        config.capturesAudio = false
+        let stream = SCStream(
+          filter: SCContentFilter(
+            display: display, excludingApplications: [application], exceptingWindows: []),
+          configuration: config, delegate: sink)
+        try stream.addStreamOutput(sink, type: .screen, sampleHandlerQueue: captureQueue)
+        self.stream = stream
+        try await stream.startCapture()
       }
       let camera = StereoCamera(tracker: tracker)
       self.camera = camera
@@ -312,8 +300,6 @@ enum PresentationMode { case video, desktop, conversion, direct }
     renderer?.presented = nil
     await lens?.stop()
     lens = nil
-    await desktopCapture?.stop()
-    desktopCapture = nil
     weaving = false
     renderer?.end()
     window?.orderOut(nil)

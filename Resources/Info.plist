@@ -13,9 +13,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.10.0</string>
+	<string>0.11.0</string>
 	<key>CFBundleVersion</key>
-	<string>23</string>
+	<string>24</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -26,5 +26,18 @@
 	<string>macdissey 3d uses the monitor’s stereo camera to position the glasses-free 3D image for your eyes. Camera images stay on this Mac. When app connections are enabled, tracking positions can be shared with the connected app.</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>io.github.fulviuus.macdissey.stereo-control</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>macdissey</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

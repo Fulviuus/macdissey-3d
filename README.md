@@ -83,7 +83,7 @@ The **Stereo Input** menu decodes the capture layouts in
 [SR-Loom](https://github.com/effcol/SR-Loom), using its MIT-licensed converter
 translated to Metal. **Input Options…** is also available from Settings.
 **Swap Left and Right Eyes** reverses the pair when the source uses the opposite order.
-These settings do not affect Desktop 3D or 2D conversion.
+These settings do not affect 2D conversion.
 
 | Input | Options and behaviour |
 | --- | --- |
@@ -130,7 +130,30 @@ The monochrome menu bar icon adapts to the system appearance.
 Protected video may not be available to ScreenCaptureKit. The app does not bypass
 capture restrictions imposed by a player or streaming service.
 
+## Control fullscreen stereo from another app
+
+Enable **Allow 3D URL Commands** in the macdissey menu. It is off by default.
+Another app can open these links through macOS, which launches macdissey if
+needed. Show the stereo source fullscreen on the Odyssey first. When opening a
+link with `NSWorkspace`, set `OpenConfiguration.activates` to `false` so the
+sender can keep its fullscreen view in front.
+
+| URL | Action |
+| --- | --- |
+| `macdissey://start` | Start 3D using the saved Stereo Input format. |
+| `macdissey://start?input=sbs-half` | Start 3D using Half Side-by-Side for this session. |
+| `macdissey://start?input=sbs-full` | Start 3D using Full Side-by-Side for this session. |
+| `macdissey://stop` | Stop the active 3D session or cancel startup. |
+
+Start leaves any active session alone. The format override preserves the
+user’s saved settings. These links require no simulated keystrokes or Mach
+lookup entitlement. macdissey still needs its usual camera and screen
+recording permissions. A successful URL open confirms delivery through macOS,
+not that the monitor has entered 3D.
+
 ## Native app connections (development feature)
+
+### Integrated applications
 
 Available in v0.8.0 and later.
 
@@ -181,8 +204,8 @@ In Settings, **⌃** means Control, **⇧** Shift, **⌥** Option, and **⌘** C
 
 Changing the modifier combination updates every reference and menu tooltip. A
 failed registration leaves the previous shortcuts in place. Session-only exit
-and adjustment keys are released when playback stops. Desktop 3D and Quit are
-available from the menu; picture sizing is in Settings. Opening the macdissey
+and adjustment keys are released when playback stops. Quit is available from
+the menu; picture sizing is in Settings. Opening the macdissey
 menu also stops 3D.
 
 ## 2D video conversion — experimental
@@ -194,7 +217,7 @@ The app can synthesize two eye views from an ordinary fullscreen
 The original player shortcuts listed above control the effect, with values
 appearing briefly in the image. Depth changes the separation between the
 synthesized views; Pop-Out moves the depth range relative to the screen. These
-controls apply only to conversion, not to recorded SBS video or Desktop 3D.
+controls apply only to conversion, not to recorded SBS video.
 
 By default, this port uses the recovered Samsung Player 1.5.0 fast depth model and conversion
 stages, translated to Metal, with the recovered control formulas. It processes
@@ -244,25 +267,6 @@ see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 Upgrading removes the old app-owned model downloads and ONNX acceleration caches,
 including Base. A retired selection returns to Samsung; an existing Small
 selection uses the bundled model.
-
-## Desktop 3D — experimental
-
-**Desktop 3D adds an experimental depth effect to your windows.** Expect rough
-edges and higher resource use than ordinary desktop work. SBS video playback
-remains the app's main purpose.
-
-Choose **Try Desktop 3D (Experimental)** to keep the front window at the screen
-surface while placing the remaining desktop slightly behind it. Click another
-window to change the foreground. Press **Control–Option–Command–Escape** or the activation shortcut to
-exit. Opening the macdissey menu stops 3D before displaying the menu.
-
-The effect uses two flat depth layers and keeps normal window and pointer
-positions. It targets up to 60 captured frames per second; actual performance
-depends on the Mac and what is on screen. Rounded corners, translucent windows,
-and an automatically hidden Dock can have imperfect depth boundaries. Menus,
-Spaces, focus transitions, and text readability still need broader testing.
-There is no perspective change as you move your head. The usual shortcut starts
-stereo video mode; desktop mode is activated separately from the menu.
 
 ## Building
 
@@ -345,7 +349,7 @@ sh scripts/check.sh
 ```
 
 The compact suite checks fragmented controller replies, malformed calibration,
-display color conversion, desktop layer composition, CPU/GPU upload equivalence,
+display color conversion, CPU/GPU upload equivalence,
 shortcut persistence/conflicts, window layout, alert dismissal, and display changes.
 Display pacing checks cover main-thread callbacks, the 60 Hz rendering budget,
 shutdown and suspension while the output view is hidden. Presentation follows the
@@ -396,8 +400,7 @@ An optional hardware integration check is available in a built app:
 Quit the regular app before running it. This check uses the connected monitor,
 camera, and screen-capture permission, briefly switches to 4K, and restores the
 display afterward. It keeps the lenses off and does not establish optical quality.
-Use `--desktop-smoke-test` instead for desktop mode; add `--extended-check` to run
-either integration check for 60 seconds.
+Add `--extended-check` to run the integration check for 60 seconds.
 For stereo decoding, add `--stereo-format N` to `--integration-smoke-test`, where
 `N` is the zero-based case in `StereoInputFormat` (for example, 3 for Half TAB).
 Add `--stereo-format 0 --sbs-aspect 4:3` to check the Full SBS classic-game path.
@@ -448,8 +451,7 @@ pixels, after macdissey switches the display mode. The control window reports th
 source drawable size. Windowed or scaled previews do not validate pixel parity.
 Frame Sequential intentionally alternates eyes, even when rotation is paused,
 but screen capture can lose parity. Pulfrich uses a moving mono source and may
-lose its depth effect when paused. Desktop 3D is a separate compositor effect;
-it can be tried with the cube’s ordinary preview window.
+lose its depth effect when paused.
 
 Run the generator’s independent packing checks without enabling 3D:
 
@@ -472,7 +474,7 @@ gap. They validate source generation, not the optical result of every mode.
 | `Sources/OdysseyInference` | Native LiteRT and ONNX Runtime adapters |
 | `Sources/OdysseyConversion` | Metal stereo input decoding and experimental monocular depth synthesis |
 | `Sources/OdysseyGL` | OpenGL interface for the original weaver shaders |
-| `Sources/OdysseyRendering` | Display color conversion and desktop composition |
+| `Sources/OdysseyRendering` | Display color conversion |
 | `Sources/OdysseyMonitor` | Optional monitor notification bridge client |
 | `Resources` | App metadata, original icon artwork, and license texts |
 | `Tests` | Small regression suite using synthetic inputs |

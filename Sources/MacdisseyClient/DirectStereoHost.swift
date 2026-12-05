@@ -115,8 +115,11 @@ public final class DirectStereoHost: @unchecked Sendable {
   private let lease: Double
   private let begin: Begin
   private let end: (DirectStereoInput) -> Void
+  public let serviceAliasRegistered: Bool
+
   public init(
-    serviceName: String? = nil, lease: Double = 2, begin: @escaping Begin,
+    serviceName: String? = nil, serviceAlias: String? = nil, lease: Double = 2,
+    begin: @escaping Begin,
     end: @escaping (DirectStereoInput) -> Void
   ) throws {
     guard let host = mds_host_create(serviceName ?? String(cString: mds_service_name())) else {
@@ -126,6 +129,7 @@ public final class DirectStereoHost: @unchecked Sendable {
     self.lease = lease
     self.begin = begin
     self.end = end
+    self.serviceAliasRegistered = serviceAlias.map { mds_host_add_alias(host, $0) != 0 } ?? false
     let receiver = DispatchSource.makeMachReceiveSource(port: mds_host_port(host), queue: queue)
     receiver.setEventHandler { [self] in
       // A bounded batch lets completion replies and lease expiry run even when

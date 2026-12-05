@@ -50,6 +50,7 @@ const char *mds_service_name(void) {
   pthread_once(&service_once, make_service);
   return service;
 }
+const char *mds_fixed_service_name(void) { return "io.github.fulviuus.macdissey.direct"; }
 static int receive(mach_port_t port, void *buffer, size_t capacity, uint32_t timeout) {
   mach_msg_header_t *h = buffer;
   return mach_msg(h,
@@ -76,17 +77,22 @@ MDSHost *mds_host_create(const char *name) {
     mds_host_destroy(host);
     return NULL;
   }
-  // Public legacy registration lets an ordinary running app advertise a port
-  // without installing a launch agent. It exists only for this process lifetime.
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-  kern_return_t result = bootstrap_register(bootstrap_port, (char *)name, host->port);
-#pragma clang diagnostic pop
-  if (result != KERN_SUCCESS) {
+  if (!mds_host_add_alias(host, name)) {
     mds_host_destroy(host);
     return NULL;
   }
   return host;
+}
+int mds_host_add_alias(MDSHost *host, const char *name) {
+  if (!host || !name || !name[0] || strlen(name) >= BOOTSTRAP_MAX_NAME_LEN)
+    return 0;
+    // Both names point at the same port, so every client shares one receiver
+    // and session owner. The names expire when that receive right is destroyed.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  kern_return_t result = bootstrap_register(bootstrap_port, (char *)name, host->port);
+#pragma clang diagnostic pop
+  return result == KERN_SUCCESS;
 }
 void mds_host_destroy(MDSHost *host) {
   if (!host)

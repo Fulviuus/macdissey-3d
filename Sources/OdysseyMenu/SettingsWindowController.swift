@@ -144,7 +144,7 @@ final class SettingsWindowController: NSWindowController {
     let keyLegend = NSTextField(labelWithString: "⌃ Control    ⇧ Shift    ⌥ Option    ⌘ Command")
     let menuHelp = NSTextField(
       wrappingLabelWithString:
-        "Use the menu for Desktop 3D and Quit. Opening the menu also stops 3D.")
+        "Use the menu to quit macdissey. Opening the menu also stops 3D.")
     for label in [conversionHelp, keyLegend, menuHelp] {
       label.font = .systemFont(ofSize: 12)
       label.textColor = .secondaryLabelColor

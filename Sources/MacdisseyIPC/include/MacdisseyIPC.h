@@ -31,9 +31,12 @@ typedef struct {
   float viewer_x_cm, viewer_y_cm, viewer_z_cm, ipd_mm;
   float display_width_mm, display_height_mm;
 } MDSInfo;
-// A per-user, local Mach service. No network socket, global surface IDs or daemon.
+// The original per-user Mach service and its fixed name for App Sandbox clients.
 const char *mds_service_name(void);
+const char *mds_fixed_service_name(void);
 MDSHost *mds_host_create(const char *name);
+// Advertise the same receive port under another name. Returns 1 on success.
+int mds_host_add_alias(MDSHost *host, const char *name);
 void mds_host_destroy(MDSHost *host);
 uint32_t mds_host_port(MDSHost *host);
 // Receive on a dedicated queue. Requests own their surface and reply rights.

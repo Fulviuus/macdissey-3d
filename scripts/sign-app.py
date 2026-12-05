@@ -33,12 +33,13 @@ def main():
     identity = identity or "-"
     if distribution:
         extra = ["--options", "runtime", "--timestamp"]
-    for path in [
+    paths = [
         bundle / "Contents/Frameworks/libLiteRt.dylib",
         bundle / "Contents/Frameworks/libonnxruntime.1.dylib",
         bundle / "Contents/MacOS/7zz",
-        bundle,
-    ]:
+    ]
+    paths.append(bundle)
+    for path in paths:
         entitlements = []
         if distribution and path == bundle:
             entitlements = [

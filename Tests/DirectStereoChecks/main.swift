@@ -34,11 +34,13 @@ private final class StartupState: @unchecked Sendable {
     {
       try await client(
         service: CommandLine.arguments[2], crash: CommandLine.arguments[1] == "--crash",
-        crashWithFrame: CommandLine.arguments[1] == "--crash-frame")
+        crashWithFrame: CommandLine.arguments[1] == "--crash-frame",
+        competingService: CommandLine.arguments.count > 3 ? CommandLine.arguments[3] : nil)
       return
     }
     let demo = CommandLine.arguments.count == 3 && CommandLine.arguments[1] == "--demo"
     let name = "io.github.fulviuus.macdissey.checks.\(getpid()).\(UUID().uuidString)"
+    let alias = name + ".alias"
     let state = TestState()
     let previewPath = ProcessInfo.processInfo.environment["MACDISSEY_DEMO_PREVIEW"]
     let nativeDemo = ProcessInfo.processInfo.environment["MACDISSEY_DEMO_NATIVE"] == "1"
@@ -46,7 +48,7 @@ private final class StartupState: @unchecked Sendable {
     let demoHeight = nativeDemo ? 2160 : 216
     let sampleStep = max(4, demoWidth / 96)
     let host = try DirectStereoHost(
-      serviceName: name, lease: 0.8,
+      serviceName: name, serviceAlias: alias, lease: 0.8,
       begin: { configuration, input, reply in
         precondition(
           configuration.eyeWidth == (demo ? demoWidth : 16)
@@ -69,6 +71,7 @@ private final class StartupState: @unchecked Sendable {
         }
       })
     defer { host.stop() }
+    precondition(host.serviceAliasRegistered)
     let render = DispatchSource.makeTimerSource(
       queue: DispatchQueue(label: "DirectStereoChecks.consumer"))
     render.schedule(deadline: .now(), repeating: 0.002)
@@ -244,15 +247,18 @@ private final class StartupState: @unchecked Sendable {
       )
       return
     }
-    func child(_ crash: Bool, pending: Bool = false) throws {
+    func child(_ crash: Bool, pending: Bool = false, throughAlias: Bool = false) throws {
       let process = Process()
       process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-      process.arguments = [pending ? "--crash-frame" : (crash ? "--crash" : "--client"), name]
+      process.arguments = [
+        pending ? "--crash-frame" : (crash ? "--crash" : "--client"),
+        throughAlias ? alias : name, throughAlias ? name : alias,
+      ]
       try process.run()
       process.waitUntilExit()
       precondition(process.terminationReason == .exit && process.terminationStatus == 0)
     }
-    try child(false)
+    try child(false, throughAlias: true)
     precondition(state.lock.withLock { state.ended >= 2 && state.consumed >= 26 })
     let before = state.lock.withLock { state.ended }
     try child(true)
@@ -286,7 +292,7 @@ private final class StartupState: @unchecked Sendable {
         colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
     }
     let replacement = try DirectStereoHost(
-      serviceName: name,
+      serviceName: name, serviceAlias: alias,
       begin: { _, input, reply in
         let ready = startup.lock.withLock {
           startup.input = input
@@ -295,8 +301,9 @@ private final class StartupState: @unchecked Sendable {
         }
         if ready { reply(.success(output())) }
       }, end: { _ in })
+    precondition(replacement.serviceAliasRegistered)
     let cancelled = Task {
-      try await StereoSession.connect(eyeWidth: 16, eyeHeight: 8, serviceName: name)
+      try await StereoSession.connect(eyeWidth: 16, eyeHeight: 8, serviceName: alias)
     }
     let startupDeadline = Date().addingTimeInterval(3)
     while startup.lock.withLock({ startup.callback == nil }) && Date() < startupDeadline {
@@ -324,19 +331,26 @@ private final class StartupState: @unchecked Sendable {
     await next.close()
     replacement.stop()
     print(
-      "PASS direct stereo: cross-process Metal surfaces, colour profile, exclusive ownership, ordered frames, tracking, reuse, crash cleanup and service restart"
+      "PASS direct stereo: cross-process Metal surfaces, colour profile, exclusive ownership across service names, ordered frames, tracking, reuse, crash cleanup and service restart"
     )
   }
 
-  static func client(service: String, crash: Bool, crashWithFrame: Bool) async throws {
+  static func client(
+    service: String, crash: Bool, crashWithFrame: Bool, competingService: String?
+  ) async throws {
     let session = try await StereoSession.connect(eyeWidth: 16, eyeHeight: 8, serviceName: service)
     precondition(session.refreshRate == 120 && session.outputWidth == 3840)
     precondition(CFEqual(session.outputColorSpace, CGColorSpace(name: CGColorSpace.sRGB)!))
     if crash { _exit(0) }
-    do {
-      _ = try await StereoSession.connect(eyeWidth: 16, eyeHeight: 8, serviceName: service)
-      preconditionFailure("A second producer must not take over active 3D")
-    } catch {}
+    let competing = mds_client_create(competingService ?? service)!
+    var competingInfo = MDSInfo()
+    precondition(
+      mds_client_exchange(
+        competing, UInt32(MDS_BEGIN), 0, 0, 16, 8, "Competing client", nil, nil, 1000,
+        &competingInfo)
+        == MDS_BUSY,
+      "Both service names must share the same active session")
+    mds_client_destroy(competing)
     let device = MTLCreateSystemDefaultDevice()!
     let queue = device.makeCommandQueue()!
     let left = try StereoEyeTexture(device: device, width: 16, height: 8)

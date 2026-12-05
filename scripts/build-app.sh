@@ -43,6 +43,13 @@ cp -f .tools/sevenzip-native/7zz "$bundle/Contents/MacOS/7zz"
 cp -f Resources/AppIcon.icns "$bundle/Contents/Resources/AppIcon.icns"
 cp -f Resources/MenuBarIcon.png "$bundle/Contents/Resources/MenuBarIcon.png"
 cp -f Resources/Info.plist "$bundle/Contents/Info.plist"
+mkdir -p "$bundle/Contents/Helpers"
+# Remove retired game injection components when rebuilding an existing bundle.
+rm -rf "$bundle/Contents/Helpers/GameStereoBridge.app" \
+    "$bundle/Contents/Resources/GameProfiles" "$bundle/Contents/Resources/GamePlugins"
+rm -f "$bundle/Contents/Resources/Licenses/ReShadeFX-LICENSE.txt" \
+    "$bundle/Contents/Resources/Licenses/Rendepth-LICENSE.txt" \
+    "$bundle/Contents/Resources/Licenses/SPIRV-Cross-LICENSE.txt"
 cp -f LICENSE "$bundle/Contents/Resources/LICENSE"
 cp -f THIRD_PARTY_NOTICES.md "$bundle/Contents/Resources/THIRD_PARTY_NOTICES.md"
 mkdir -p "$bundle/Contents/Resources/Licenses"

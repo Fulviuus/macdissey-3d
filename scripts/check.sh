@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 python3 scripts/build-vision.py
 python3 scripts/prepare-inference.py
 python3 scripts/prepare-face-inference.py
-for check in CoreChecks FactoryCalibrationChecks DisplayColorChecks DesktopCompositorChecks ConversionChecks DepthModelChecks; do
+for check in CoreChecks FactoryCalibrationChecks DisplayColorChecks ConversionChecks DepthModelChecks; do
     swift run --build-system native "$check"
 done
 swift run --build-system native -c release StereoInputChecks

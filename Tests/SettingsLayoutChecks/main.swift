@@ -108,7 +108,7 @@ enum SettingsLayoutChecks {
           to: NSPoint(x: 0, y: document.bounds.height - scroll.contentView.bounds.height))
         scroll.reflectScrolledClipView(scroll.contentView)
         let last = all.compactMap { $0 as? NSTextField }.first {
-          $0.stringValue.hasPrefix("Use the menu for Desktop 3D")
+          $0.stringValue.hasPrefix("Use the menu to quit macdissey")
         }!
         precondition(
           scroll.documentVisibleRect.contains(last.convert(last.bounds, to: document)),

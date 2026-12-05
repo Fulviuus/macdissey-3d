@@ -256,20 +256,26 @@ render/IPC worker, one at a time per client. `MDSInfo` returns output dimensions
 refresh, physical size and tracking. `mds_client_copy_icc` returns the negotiated
 ICC profile. The C header documents statuses and ownership.
 
-The service is a per-user Mach endpoint advertised only while the running app
-allows connections: `io.github.fulviuus.macdissey.direct.<uid>`. It uses no TCP
+The running app advertises two names for the same Mach endpoint while it allows
+connections. Existing clients still use `io.github.fulviuus.macdissey.direct.<uid>`
+by default. The fixed name is `io.github.fulviuus.macdissey.direct`. It uses no TCP
 listener, helper installation, global IOSurface IDs, or image serialization.
 IOSurface Mach capabilities are transferred with the frames. The host checks
 the kernel audit trailer's user and process identity, exclusive session token,
 surface format, dimensions, allocation bounds and sequence. A stale client
 cannot submit to a later session.
 
-The initial SDK targets native apps in the same logged-in user's bootstrap
-namespace. App Sandbox clients need an appropriate Mach lookup entitlement or
-an entitled native integration component; a sandboxed browser cannot call this
-interface directly. There are no Unity, Unreal, OpenXR, browser or Samsung SDK
-compatibility adapters in this implementation. Such adapters can use the native
-client API while keeping the hardware-specific work inside macdissey.
+The SDK targets apps in the same logged-in user's bootstrap namespace.
+An App Sandbox client can declare this fixed service in the
+[`com.apple.security.temporary-exception.mach-lookup.global-name` entitlement](https://developer.apple.com/library/archive/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)
+and use `StereoSession.connect(serviceName: StereoSession.fixedServiceName)`
+or `mds_client_create(mds_fixed_service_name())`. Apple reviews the use of
+temporary exceptions for Mac App Store distribution.
+
+Apps that already present fullscreen SBS can use the separate
+[URL controls](../README.md#control-fullscreen-stereo-from-another-app).
+Those commands need no Mach lookup entitlement and can launch macdissey.
+Use DirectStereo to send separate eye textures and receive tracking feedback.
 
 ## Performance boundaries
 

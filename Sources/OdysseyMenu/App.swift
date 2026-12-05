@@ -27,13 +27,11 @@ enum MacdisseyMain {
       return
     }
     if CommandLine.arguments.contains("--integration-smoke-test")
-      || CommandLine.arguments.contains("--desktop-smoke-test")
       || CommandLine.arguments.contains("--conversion-smoke-test")
     {
       Task { @MainActor in
         let session = ThreeDSession()
         session.allowsLensActivation = false
-        if CommandLine.arguments.contains("--desktop-smoke-test") { session.mode = .desktop }
         if CommandLine.arguments.contains("--conversion-smoke-test") { session.mode = .conversion }
         var failure: Error?
         session.failure = { failure = $0 }

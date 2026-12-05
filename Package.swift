@@ -80,9 +80,6 @@ let package = Package(
       name: "DisplayColorChecks", dependencies: ["OdysseyRendering"],
       path: "Tests/DisplayColorChecks"),
     .executableTarget(
-      name: "DesktopCompositorChecks", dependencies: ["OdysseyRendering"],
-      path: "Tests/DesktopCompositorChecks"),
-    .executableTarget(
       name: "GLSurfaceChecks", dependencies: ["OdysseyGL"], path: "Tests/GLSurfaceChecks"),
     // Command Line Tools installations do not ship XCTest. These checks
     // run on the same minimal toolchain used to build the application.

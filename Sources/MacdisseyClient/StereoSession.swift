@@ -109,6 +109,9 @@ public final class StereoSession: @unchecked Sendable {
     timer.resume()
   }
 
+  /// Stable service name for clients declaring a Mach lookup entitlement.
+  public static var fixedServiceName: String { String(cString: mds_fixed_service_name()) }
+
   public static func connect(
     name: String = ProcessInfo.processInfo.processName, eyeWidth: Int = 1920,
     eyeHeight: Int = 2160, serviceName: String? = nil

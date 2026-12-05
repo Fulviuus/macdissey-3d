@@ -231,7 +231,7 @@ import MetalKit
         "Choose the matching VR packing in macdissey. Start with yaw 0°, pitch 0°, zoom 1. The cube is in front; looking behind it in VR360 shows the surrounding background."
     case 16:
       help.stringValue =
-        "Use macdissey’s Convert 2D Video to 3D (⌃⇧2). This is a mono source; depth is estimated by that feature. Desktop 3D can be tested with the preview window, but is a separate display effect."
+        "Use macdissey’s Convert 2D Video to 3D (⌃⌥⌘2 by default). This is a mono source; depth is estimated by that feature."
     default:
       help.stringValue =
         "Match this format in macdissey. The cube rotates through different depths against a distant grid. Use zero stereo separation as a no-disparity reference. L/R labels identify each encoded eye."

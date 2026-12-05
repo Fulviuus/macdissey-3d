@@ -41,6 +41,11 @@ swiftc -emit-library -emit-module -module-name OdysseyConversion \
     -o .build/settings-checks/libOdysseyConversion.dylib
 swiftc -parse-as-library -I .build/settings-checks -L .build/settings-checks \
     -lOdysseyConversion -Xlinker -rpath -Xlinker "$PWD/.build/settings-checks" \
+    Sources/OdysseyMenu/StereoURLCommand.swift \
+    Tests/StereoURLCommandChecks/main.swift -o .build/settings-checks/StereoURLCommandChecks
+.build/settings-checks/StereoURLCommandChecks
+swiftc -parse-as-library -I .build/settings-checks -L .build/settings-checks \
+    -lOdysseyConversion -Xlinker -rpath -Xlinker "$PWD/.build/settings-checks" \
     Sources/OdysseyMenu/StereoInputSettingsWindowController.swift \
     Tests/StereoSettingsLayoutChecks/main.swift -o .build/settings-checks/StereoSettingsLayoutChecks
 .build/settings-checks/StereoSettingsLayoutChecks .build/settings-checks/stereo-settings.png

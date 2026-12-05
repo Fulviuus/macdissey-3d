@@ -34,13 +34,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var allowsAppConnections: Bool {
     UserDefaults.standard.object(forKey: "allowAppConnections") as? Bool ?? false
   }
+  private var allowsStereoURLCommands: Bool {
+    UserDefaults.standard.bool(forKey: "allowStereoURLCommands")
+  }
+  private var pendingURLInput: StereoInputSettings?
   private var factoryStatus = "Connect the Odyssey video and USB cables."
   private lazy var settings = SettingsWindowController(
     currentModifiers: { [weak self] in self?.shortcutModifiers ?? .standard },
     applyModifiers: { [weak self] value in try self?.changeShortcuts(to: value) },
     currentLayout: { [weak self] in
       guard let self, self.stereoInput.format.isSBS else { return nil }
-      return self.threeD.layout
+      return self.stereoInput.format == .fullSBS ? .fullWidth : .halfWidth
     },
     applyLayout: { [weak self] layout in self?.selectLayout(layout) },
     showStereoInput: { [weak self] in self?.showStereoOptions() },
@@ -48,8 +52,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     depthLibrary.prepareSelectedModel()
-    threeD.stereoSettings = stereoInput
-    threeD.layout = stereoInput.format == .fullSBS ? .fullWidth : .halfWidth
     if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
       let icon = NSImage(contentsOf: iconURL)
     {
@@ -94,6 +96,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if CommandLine.arguments.contains("--depth-models") { showDepthModels() }
     if CommandLine.arguments.contains("--settings") { showSettings() }
     if CommandLine.arguments.contains("--about") { showAbout() }
+    startPendingURLSession()
+  }
+
+  func application(_ application: NSApplication, open urls: [URL]) {
+    guard allowsStereoURLCommands, !terminationPending else { return }
+    for url in urls {
+      switch StereoURLCommand(url) {
+      case .start(let format):
+        guard !running, !changing, !stopping else { continue }
+        var input = stereoInput
+        if let format { input.format = format }
+        pendingURLInput = input
+        if statusItem != nil, factoryProfile == nil { loadFactoryProfile() }
+        startPendingURLSession()
+      case .stop:
+        stop3D(reason: "3D URL command")
+      case nil:
+        continue
+      }
+    }
+  }
+
+  private func startPendingURLSession() {
+    guard statusItem != nil, !factoryLoading, let input = pendingURLInput else { return }
+    pendingURLInput = nil
+    guard allowsStereoURLCommands, !terminationPending, !running, !changing else { return }
+    activate3D(mode: .video, stereoOverride: input) { [weak self] result in
+      if case .failure(let error) = result, !(error is CancellationError) {
+        self?.logger.error("3D URL start: \(error.localizedDescription, privacy: .public)")
+      }
+    }
   }
 
   func menuWillOpen(_ menu: NSMenu) {
@@ -135,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       }
       factoryLoading = false
       refreshStatus()
+      startPendingURLSession()
     }
   }
 
@@ -160,6 +194,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     {
       menu.addItem(NSMenuItem(title: status, action: nil, keyEquivalent: ""))
     }
+    let urlCommands = item("Allow 3D URL Commands", #selector(toggleStereoURLCommands))
+    urlCommands.state = allowsStereoURLCommands ? .on : .off
+    urlCommands.toolTip = "Let apps and websites start or stop 3D by opening macdissey links."
+    menu.addItem(urlCommands)
     menu.addItem(.separator())
     let toggle = item(
       changing
@@ -176,11 +214,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     conversion.toolTip =
       "\(shortcutModifiers.displayName(for: .conversion)). Converts a fullscreen ordinary video; \(shortcutModifiers.displayName(for: .exit)) exits."
     menu.addItem(conversion)
-    let desktop = item("Try Desktop 3D (Experimental)", #selector(toggleDesktop))
-    desktop.isEnabled = !running && !changing
-    desktop.toolTip =
-      "An experimental depth effect that puts the background behind the front window. \(shortcutModifiers.displayName(for: .exit)) exits."
-    menu.addItem(desktop)
     menu.addItem(.separator())
     let inputMenu = NSMenu()
     inputMenu.autoenablesItems = false
@@ -223,10 +256,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     stereoInput = value.validated
     stereoInput.save()
-    threeD.stereoSettings = stereoInput
-    threeD.layout = stereoInput.format == .fullSBS ? .fullWidth : .halfWidth
     if stereoInput.format.isSBS {
-      UserDefaults.standard.set(threeD.layout.rawValue, forKey: "videoLayout")
+      let layout: SBSLayout = stereoInput.format == .fullSBS ? .fullWidth : .halfWidth
+      UserDefaults.standard.set(layout.rawValue, forKey: "videoLayout")
     }
     rebuildMenu()
   }
@@ -284,10 +316,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     activate3D(mode: .video)
   }
 
-  @objc private func toggleDesktop() {
-    activate3D(mode: .desktop)
-  }
-
   @objc private func toggleConversion() {
     if running || changing {
       stop3D()
@@ -308,7 +336,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private func activate3D(
-    mode: PresentationMode, completion: ((Result<Void, Error>) -> Void)? = nil
+    mode: PresentationMode, stereoOverride: StereoInputSettings? = nil,
+    completion: ((Result<Void, Error>) -> Void)? = nil
   ) {
     guard !stopping else {
       completion?(.failure(AppError.unavailable("3D is busy.")))
@@ -339,6 +368,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return
     }
     settings.close()
+    if mode == .video {
+      let input = stereoOverride ?? stereoInput
+      threeD.stereoSettings = input
+      threeD.layout = input.format == .fullSBS ? .fullWidth : .halfWidth
+    }
     threeD.mode = mode
     changing = true
     threeDStatus = "Starting 3D…"
@@ -367,6 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   private func stop3D(message: String? = nil, reason: String = "user request") {
+    pendingURLInput = nil
     guard (running || changing) && !stopping else { return }
     logger.notice("Stopping 3D: \(reason, privacy: .public)")
     stopping = true
@@ -404,6 +439,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     rebuildMenu()
   }
 
+  @objc private func toggleStereoURLCommands() {
+    UserDefaults.standard.set(!allowsStereoURLCommands, forKey: "allowStereoURLCommands")
+    if !allowsStereoURLCommands { pendingURLInput = nil }
+    rebuildMenu()
+  }
+
   private func configureAppConnections() {
     guard allowsAppConnections else {
       directHost?.stop()
@@ -413,27 +454,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     guard directHost == nil else { return }
     do {
-      directHost = try DirectStereoHost(
-        begin: { [weak self] configuration, input, reply in
-          Task { @MainActor in
-            guard let self else {
-              reply(.failure(AppError.unavailable("macdissey is closing.")))
-              return
-            }
-            self.startDirect(configuration, input: input, reply: reply)
-          }
-        },
-        end: { [weak self] input in
-          Task { @MainActor in
-            guard let self, self.threeD.directInput === input else { return }
-            self.directAppName = nil
-            if self.threeD.mode == .direct {
-              self.stop3D(reason: "direct stereo client ended")
-            }
-            self.rebuildMenu()
-          }
-        })
+      let host = try makeDirectHost()
+      directHost = host
+      if !host.serviceAliasRegistered {
+        logger.error("Could not register the fixed DirectStereo service name.")
+      }
     } catch { logger.error("App connections: \(error.localizedDescription, privacy: .public)") }
+  }
+
+  private func makeDirectHost() throws
+    -> DirectStereoHost
+  {
+    try DirectStereoHost(
+      serviceAlias: StereoSession.fixedServiceName,
+      begin: { [weak self] configuration, input, reply in
+        Task { @MainActor in
+          guard let self else {
+            reply(.failure(AppError.unavailable("macdissey is closing.")))
+            return
+          }
+          self.startDirect(
+            configuration, input: input, reply: reply)
+        }
+      },
+      end: { [weak self] input in
+        Task { @MainActor in
+          guard let self, self.threeD.directInput === input else { return }
+          self.directAppName = nil
+          if self.threeD.mode == .direct {
+            self.stop3D(reason: "direct stereo client ended")
+          }
+          self.rebuildMenu()
+        }
+      })
   }
 
   private func startDirect(
@@ -443,7 +496,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     Task { @MainActor in
       do {
         while stopping {
-          guard input.isOpen, allowsAppConnections else { throw CancellationError() }
+          guard input.isOpen, self.allowsAppConnections else { throw CancellationError() }
           try await Task.sleep(nanoseconds: 50_000_000)
         }
         guard !running, !changing, !stopping else {
@@ -451,10 +504,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if factoryProfile == nil { loadFactoryProfile() }
         while factoryLoading {
-          guard input.isOpen, allowsAppConnections else { throw CancellationError() }
+          guard input.isOpen, self.allowsAppConnections else { throw CancellationError() }
           try await Task.sleep(nanoseconds: 50_000_000)
         }
-        guard input.isOpen, allowsAppConnections, !running, !changing, !stopping else {
+        guard input.isOpen, self.allowsAppConnections, !running, !changing, !stopping else {
           throw AppError.unavailable("The direct stereo request was cancelled or 3D is busy.")
         }
         threeD.directInput = input
@@ -518,7 +571,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let alert = NSAlert()
       alert.messageText = "macdissey 3d"
       alert.informativeText =
-        "Watch fullscreen stereo videos in glasses-free 3D on your Samsung Odyssey 3D monitor. The app uses the monitor’s factory calibration and tracks your eyes to align the 3D image as you move.\n\nPlay a stereo video fullscreen, choose its Stereo Input format, then select Activate 3D or press \(self.shortcutModifiers.displayName(for: .stereo)). Press \(self.shortcutModifiers.displayName(for: .exit)) to stop.\n\nConvert ordinary fullscreen 2D video with \(self.shortcutModifiers.displayName(for: .conversion)) (Experimental). During conversion, \(self.shortcutModifiers.displayName(for: .decreaseDepth))/5 adjusts Depth and \(self.shortcutModifiers.displayName(for: .decreasePopOut))/7 adjusts Pop-Out. Change the shared modifiers for every shortcut in Settings.\n\nDesktop 3D adds an experimental depth effect to your windows.\n\nVersion \(version)\nLicense: MIT (app source; third-party components retain their own licenses)."
+        "Watch fullscreen stereo videos in glasses-free 3D on your Samsung Odyssey 3D monitor. The app uses the monitor’s factory calibration and tracks your eyes to align the 3D image as you move.\n\nPlay a stereo video fullscreen, choose its Stereo Input format, then select Activate 3D or press \(self.shortcutModifiers.displayName(for: .stereo)). Press \(self.shortcutModifiers.displayName(for: .exit)) to stop.\n\nConvert ordinary fullscreen 2D video with \(self.shortcutModifiers.displayName(for: .conversion)) (Experimental). During conversion, \(self.shortcutModifiers.displayName(for: .decreaseDepth))/5 adjusts Depth and \(self.shortcutModifiers.displayName(for: .decreasePopOut))/7 adjusts Pop-Out. Change the shared modifiers for every shortcut in Settings.\n\nVersion \(version)\nLicense: MIT (app source; third-party components retain their own licenses)."
       alert.icon = NSApp.applicationIconImage
       alert.addButton(withTitle: "OK")
       alerts.present(alert)
